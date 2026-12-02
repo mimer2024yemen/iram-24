@@ -4,6 +4,7 @@ import { AR_CATEGORIES, EN_CATEGORIES } from "@/lib/newsUtils";
 import { Upload, X, Loader2, Image as ImageIcon } from "lucide-react";
 import { toast } from "sonner";
 import { compressImage } from "@/lib/imageCompression";
+import { invalidateArticleCache } from "@/hooks/useArticles";
 
 const ArticleEditor = () => {
   const [title, setTitle] = useState("");
@@ -95,7 +96,7 @@ const ArticleEditor = () => {
 
       const hash = `manual_${Date.now()}_${Math.random().toString(36).slice(2)}`;
 
-      const { error } = await supabase.from("articles").insert({
+      const { data: saved, error } = await supabase.from("articles").insert({
         title: title.trim(),
         description: content.substring(0, 300) || null,
         content: fullContent || null,
@@ -109,11 +110,13 @@ const ArticleEditor = () => {
         hash,
         published_at: new Date().toISOString(),
         source_id: null,
-      });
+      }).select("id").single();
 
       if (error) throw error;
+      if (!saved?.id) throw new Error("لم يتم تأكيد حفظ المقال في قاعدة البيانات");
+      invalidateArticleCache();
 
-      toast.success("تم نشر المقال بنجاح!");
+      toast.success("تم نشر المقال بنجاح!", { action: { label: "عرض", onClick: () => window.open(`/article/${saved.id}`, "_blank") } });
       // Reset form
       setTitle(""); setContent(""); setAuthorName(""); setSourceName("Eram News");
       setCategory(""); setMainImage(null); setMainImagePreview(null);

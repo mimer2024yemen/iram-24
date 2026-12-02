@@ -139,6 +139,43 @@ async function fetchDirect(language: string, category: string | undefined, limit
   return ((result as any).data as Article[]) || [];
 }
 
+/** Admin-published articles live only in the database; fetch them separately so
+ * the GitHub JSON feed never hides them. Short timeout keeps the page fast. */
+export async function fetchManualArticles(language: string, category: string | undefined, limit = 20): Promise<Article[]> {
+  try {
+    let q = supabase
+      .from("articles")
+      .select(COLS)
+      .eq("language", language)
+      .eq("is_manual", true)
+      .order("published_at", { ascending: false })
+      .limit(limit);
+    if (category && category !== "الرئيسية" && category !== "Home") q = q.eq("category", category);
+    const timer = new Promise<null>((r) => setTimeout(() => r(null), 3000));
+    const result = await Promise.race([q, timer]);
+    if (!result || (result as any).error) return [];
+    return ((result as any).data as Article[]) || [];
+  } catch { return []; }
+}
+
+/** Merge manual articles into a feed: dedupe by id, newest first. */
+export function mergeManual(feed: Article[], manual: Article[], limit: number): Article[] {
+  if (manual.length === 0) return feed.slice(0, limit);
+  const seen = new Set<string>();
+  const all = [...manual, ...feed].filter((a) => (a?.id && !seen.has(a.id) ? (seen.add(a.id), true) : false));
+  const t = (a: Article) => new Date(a.published_at || a.created_at || 0).getTime() || 0;
+  return all.sort((a, b) => t(b) - t(a)).slice(0, limit);
+}
+
+/** Clear every cached feed so a just-published article appears immediately. */
+export function invalidateArticleCache() {
+  MEM_CACHE.clear();
+  try {
+    for (const key of readLRU()) localStorage.removeItem("eram_cache_" + key);
+    localStorage.removeItem(LRU_KEY);
+  } catch {}
+}
+
 // Find any cached entry for the same language+category with >= limit, slice it.
 function findRelatedCache(language: string, category: string | undefined, limit: number) {
   const prefix = `${language}|${category || ""}|`;
@@ -170,11 +207,15 @@ export function useArticles(language: "AR" | "EN", category?: string, limit = 30
       // Priority: (1) GitHub Action CDN JSON — fastest, free, unlimited
       //           (2) Supabase edge home-feed (DB + RSS)
       //           (3) direct Supabase query
+      const manualPromise = fetchManualArticles(language, category, Math.min(limit, 20));
       for (let attempt = 0; attempt < 2; attempt++) {
         let data = await fetchFromCdn(language, category, limit);
         if (!data || data.length === 0) data = await fetchEdgeDirect(language, category, limit);
         if ((!data || data.length === 0) && attempt === 0) data = await fetchDirect(language, category, limit);
         if (!alive) return;
+        const manual = await manualPromise;
+        if (!alive) return;
+        if (manual.length > 0) data = mergeManual(data || [], manual, limit);
         if (data && data.length > 0) {
           // Apply blocked-words cleanup to title/description
           const blocked = await getBlockedWords();
