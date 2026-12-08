@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/dataClient";
 import { getFavorites } from "@/lib/newsUtils";
 import { Article } from "@/hooks/useArticles";
 import NewsCard from "@/components/NewsCard";

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/dataClient";
 import { invokeEdge } from "@/config/backend";
 import { toast } from "sonner";
 import { compressImage } from "@/lib/imageCompression";

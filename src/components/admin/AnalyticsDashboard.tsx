@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/dataClient";
 import { BarChart3, Eye, TrendingUp, Newspaper, Rss, Globe, Zap, Clock } from "lucide-react";
 import { categoryStyle } from "@/lib/categoryColors";
 

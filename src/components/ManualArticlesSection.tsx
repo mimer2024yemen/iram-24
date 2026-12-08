@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Article } from "@/hooks/useArticles";
 import { timeAgo } from "@/lib/newsUtils";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/dataClient";
 import { edgeUrl } from "@/config/backend";
 
 interface ManualArticlesSectionProps {

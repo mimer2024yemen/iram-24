@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/dataClient";
 import { Article, getCachedArticleById, getCachedRelatedArticles } from "@/hooks/useArticles";
 import { timeAgo, decodeHtmlEntities } from "@/lib/newsUtils";
 import { ArrowRight, ArrowLeft, Heart, Copy, Check, ExternalLink, Eye, Clock, Share2 } from "lucide-react";

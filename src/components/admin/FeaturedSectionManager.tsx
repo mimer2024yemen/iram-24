@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/dataClient";
 import { toast } from "sonner";
 import { ChefHat, Plus, Trash2, Loader2, Save, EyeOff, Eye } from "lucide-react";
 import { useSiteSetting } from "@/hooks/useSlider";

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/dataClient";
 import { invokeEdge } from "@/config/backend";
 import { fetchCdnStatus } from "@/lib/cdnFeed";
 import { CDN_REPO } from "@/config/newsSource";

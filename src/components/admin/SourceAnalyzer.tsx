@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/dataClient";
 import { invokeEdge } from "@/config/backend";
 import { Search, Loader2, CheckCircle, XCircle, Image, FileText, Clock, Plus } from "lucide-react";
 import { toast } from "sonner";

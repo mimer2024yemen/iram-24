@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/dataClient";
 import { toast } from "sonner";
 import { Plus, Trash2, Ban, Loader2, Search } from "lucide-react";
 import { invalidateBlockedWordsCache, persistBlockedWords } from "@/lib/blockedWords";

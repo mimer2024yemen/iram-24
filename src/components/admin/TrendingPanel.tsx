@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/dataClient";
 import { toast } from "sonner";
 import { TrendingUp, Hash, RefreshCw, Loader2, Eye, ArrowUpRight } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";

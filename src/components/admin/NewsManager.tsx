@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/dataClient";
 import { Trash2, Edit, Eye } from "lucide-react";
 import { toast } from "sonner";
 import ArticleEditPage from "./ArticleEditPage";

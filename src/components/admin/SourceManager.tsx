@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/dataClient";
 import { invokeEdge } from "@/config/backend";
 import { Plus, Trash2, Edit, ToggleLeft, ToggleRight, RefreshCw, Download, Eye, EyeOff, ChevronDown, ChevronUp } from "lucide-react";
 import { toast } from "sonner";

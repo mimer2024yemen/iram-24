@@ -1,4 +1,4 @@
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/dataClient";
 
 /**
  * Server functions exist only on the Lovable Cloud backend. The Firebase build

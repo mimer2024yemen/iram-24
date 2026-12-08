@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/dataClient";
 import { getBlockedWords, removeBlockedWords } from "@/lib/blockedWords";
 import { fetchFromCdn } from "@/lib/cdnFeed";
 import { edgeUrl } from "@/config/backend";

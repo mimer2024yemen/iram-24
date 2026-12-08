@@ -1,0 +1,24 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null &&
+        get(/databases/$(database)/documents/user_roles/$(request.auth.uid)).data.role == 'admin';
+    }
+    // Admin roles: only the signed-in person may read their own role; nobody writes from the browser.
+    match /user_roles/{uid} {
+      allow read: if request.auth != null && (request.auth.uid == uid || isAdmin());
+      allow write: if false;
+    }
+    // Visitor analytics: anyone may add a view, only admins read.
+    match /page_views/{id} {
+      allow create: if true;
+      allow read, update, delete: if isAdmin();
+    }
+    // Everything else (articles, sources, settings, media): public read, admin write.
+    match /{collection}/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}

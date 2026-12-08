@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { X, Search } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/dataClient";
 import { Article } from "@/hooks/useArticles";
 import NewsCard from "./NewsCard";
 
