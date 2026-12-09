@@ -11,7 +11,7 @@ import { existsSync } from "node:fs";
 import { execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { syncArticles, recordRun, storyKey } from "./supabaseSync.mjs";
-import { syncFirestore } from "./firestoreSync.mjs";
+import { syncFirestore, loadFirestoreSources, recordFirestoreRun } from "./firestoreSync.mjs";
 import { cleanText, cleanParagraphs, removeFurniture } from "./contentCleaning.mjs";
 import { prepareDataBranch, publishDataBranch } from "./dataBranch.mjs";
 
@@ -233,6 +233,18 @@ async function loadSourcesFromBackend() {
 // Backend first (admin edits apply); if it is paused/unreachable, use the
 // committed backup list so news never stops.
 async function loadSources() {
+  // Firestore is the primary database: admin source edits live there.
+  try {
+    const rows = (await loadFirestoreSources())?.filter((s) => s.feed_url || s.url);
+    if (rows && rows.length) {
+      console.log(`[sources] firestore: ${rows.length}`);
+      rows.fromBackend = true;
+      rows.fromFirestore = true;
+      return rows;
+    }
+  } catch (e) {
+    console.warn(`[sources] firestore unavailable (${e?.message || e})`);
+  }
   try {
     const rows = await loadSourcesFromBackend();
     console.log(`[sources] backend: ${rows.length}`);
@@ -393,6 +405,16 @@ async function loadShard(path) {
 }
 
 async function writeShard(path, obj) {
+  // Never replace a good file with an empty list (failed fetch / outage).
+  if (Array.isArray(obj?.articles) && obj.articles.length === 0 && existsSync(path) && !/firestore-pending/.test(path)) {
+    try {
+      const prev = JSON.parse(await readFile(path, "utf8"));
+      if (Array.isArray(prev?.articles) && prev.articles.length > 0) {
+        console.warn(`[guard] kept previous ${path} (new version was empty)`);
+        return;
+      }
+    } catch {}
+  }
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, JSON.stringify(obj));
 }
@@ -556,7 +578,8 @@ async function main() {
 
   summary.database = { inserted: totalInserted, enabled: !!(SUPABASE_URL && SERVICE_KEY) };
   await writeShard(join(DATA_DIR, "status.json"), summary);
-  if (validSourceIds.size) await recordRun({ url: SUPABASE_URL, key: SERVICE_KEY, inserted: totalInserted, sourceResults });
+  try { await recordFirestoreRun(sourceResults, Object.values(summary.firestore || {}).reduce((n, r) => n + (r?.written || 0), 0)); } catch (e) { console.warn(`[firestore] run status: ${e?.message || e}`); }
+  if (validSourceIds.size && SUPABASE_URL && SERVICE_KEY) await recordRun({ url: SUPABASE_URL, key: SERVICE_KEY, inserted: totalInserted, sourceResults });
   if (dataRoot) {
     try {
       const pushed = publishDataBranch(DATA_BRANCH, dataRoot);

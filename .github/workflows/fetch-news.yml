@@ -5,7 +5,7 @@ name: fetch-news
 #
 # News JSON is written to the separate "data" branch, never to main, so the
 # Lovable <-> GitHub code sync can not diverge. New articles are also copied
-# into the site's database when SUPABASE_SERVICE_ROLE_KEY is set.
+# into Firebase Firestore, the primary database (create-only, never overwrites).
 on:
   schedule:
     - cron: "0 * * * *"
@@ -37,8 +37,6 @@ jobs:
 
       - name: Fetch news once
         env:
-          SUPABASE_URL: https://nfcugikphoqymcqtotnv.supabase.co
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_IRAM24 }}
           DATA_BRANCH: data
         run: |
