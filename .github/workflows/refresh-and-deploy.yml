@@ -25,6 +25,8 @@ env:
   VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_4TCPQIfhbywOq-bvYmeysw_y8_-2aCH' }}
   # This database has no server functions; the site uses the GitHub news data instead.
   VITE_EDGE_FUNCTIONS: "off"
+  # Firestore is the primary database; set to "supabase" to roll back.
+  VITE_DATA_BACKEND: firebase
   VITE_CDN_REPO: ${{ github.repository }}
   VITE_CDN_BRANCH: data
   HAS_FIREBASE: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_IRAM24 != '' }}
