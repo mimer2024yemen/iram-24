@@ -2,6 +2,8 @@
 // Never imports the old archive. Silently skips when the service account
 // secret is missing or Firestore is not enabled yet, so fetching never stops.
 import { idFromFingerprint } from "./supabaseSync.mjs";
+import { createRequire } from "node:module";
+const requireAdmin = createRequire(new URL("./package.json", import.meta.url));
 let dbPromise = null;
 
 /** Firestore row in the same shape the site and admin panel read. */
@@ -44,8 +46,8 @@ export async function getDb() {
   if (!raw) return null;
   if (!dbPromise) {
     dbPromise = (async () => {
-      const { initializeApp, cert, getApps } = await import("firebase-admin/app");
-      const { getFirestore } = await import("firebase-admin/firestore");
+      const { initializeApp, cert, getApps } = requireAdmin("firebase-admin/app");
+      const { getFirestore } = requireAdmin("firebase-admin/firestore");
       const app = getApps()[0] || initializeApp({ credential: cert(JSON.parse(raw)) });
       return getFirestore(app);
     })();

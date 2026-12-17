@@ -1,4 +1,8 @@
 # Requested work
+- [ ] Add optional video links and on-demand provider/direct/HLS players; test supported formats and device layouts.
+- [ ] Generate Firestore-backed admin article share metadata and public photo files during Hosting deployment; verify what is deployable.
+- [ ] Unify chronological feeds, remove permanent manual strip and fix empty desktop columns; test desktop/mobile.
+- [ ] Run regression checks and commit changes; report external deployment/platform verification limitations.
 - [ ] Verify newly enabled Firestore and write/read full cleaned incoming articles without archive migration.
 - [ ] Remove publisher advertisements, related stories, entities and duplicates; run regression and real-source tests.
 - [ ] Publish the fixes and verify the live site and hourly fetch workflow.

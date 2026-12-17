@@ -1,11 +1,11 @@
 name: refresh-and-deploy
 
-# Every 2 hours (and after code changes): rebuild the site, regenerate
+# Every hour (and after code changes): rebuild the site, regenerate
 # sitemap.xml / sitemap-news.xml / rss.xml / share previews from real
 # articles, and publish to Firebase Hosting (free Spark plan, no billing).
 on:
   schedule:
-    - cron: "17 */2 * * *"
+    - cron: "17 * * * *"
   push:
     branches: [main]
     paths-ignore: ["data/**", "**/*.md"]
@@ -62,8 +62,13 @@ jobs:
             || curl -sfL "https://iram24.web.app/iram24-official.jpg" -o dist/iram24-official.jpg \
             || echo "::warning::official logo not downloaded"
 
+      - name: Install Firestore export dependencies
+        working-directory: scripts/fetch-news
+        run: npm install --no-audit --no-fund
+
       - name: Sitemaps, RSS and share previews
         env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_IRAM24 }}
           DATA_LOCAL: .data-branch/data
           CDN_REPO: ${{ github.repository }}
         run: node scripts/generate-seo.mjs dist

@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { supabase } from "@/lib/dataClient";
 import { Trash2, Edit, Eye } from "lucide-react";
 import { toast } from "sonner";
+import { invalidateArticleCache } from "@/hooks/useArticles";
 import ArticleEditPage from "./ArticleEditPage";
 
 interface ArticleRow {
@@ -40,7 +41,7 @@ const NewsManager = () => {
     if (!confirm("حذف هذا الخبر؟")) return;
     const { error } = await supabase.from("articles").delete().eq("id", id);
     if (error) toast.error(error.message);
-    else { toast.success("تم الحذف"); fetchArticles(); }
+    else { invalidateArticleCache(); toast.success("تم الحذف"); fetchArticles(); }
   };
 
   if (editingId) {

@@ -6,8 +6,13 @@ import { toast } from "sonner";
 import { compressImage } from "@/lib/imageCompression";
 import { invalidateArticleCache } from "@/hooks/useArticles";
 
+import { parseVideoUrl } from "@/lib/articleVideo";
+import ArticleVideoPlayer from "@/components/ArticleVideoPlayer";
+
 const ArticleEditor = () => {
   const [title, setTitle] = useState("");
+  const [videoUrl, setVideoUrl] = useState("");
+  const videoSource = parseVideoUrl(videoUrl);
   const [content, setContent] = useState("");
   const [authorName, setAuthorName] = useState("");
   const [sourceName, setSourceName] = useState("Eram News");
@@ -59,7 +64,7 @@ const ArticleEditor = () => {
     });
     if (error) {
       console.error("Upload error:", error);
-      return null;
+      throw new Error(error.message || "تعذر حفظ الصورة");
     }
     const { data } = supabase.storage.from("article-images").getPublicUrl(fileName);
     return data.publicUrl;
@@ -67,6 +72,7 @@ const ArticleEditor = () => {
 
   const handlePublish = async () => {
     if (!title.trim()) { toast.error("عنوان المقال مطلوب"); return; }
+    if (videoUrl.trim() && !videoSource) { toast.error("أدخل رابط فيديو HTTPS مدعومًا"); return; }
     if (!category) { toast.error("اختر القسم"); return; }
 
     setPublishing(true);
@@ -101,7 +107,10 @@ const ArticleEditor = () => {
         description: content.substring(0, 300) || null,
         content: fullContent || null,
         url: `#manual-${hash}`,
-        image_url: imageUrl,
+        image_url: imageUrl || videoSource?.thumbnail || null,
+        video_url: videoSource?.url || null,
+        video_thumbnail: videoSource?.thumbnail || null,
+        status: "published",
         category,
         language,
         author_name: authorName || null,
@@ -118,6 +127,7 @@ const ArticleEditor = () => {
 
       toast.success("تم نشر المقال بنجاح!", { action: { label: "عرض", onClick: () => window.open(`/article/${saved.id}`, "_blank") } });
       // Reset form
+      setVideoUrl("");
       setTitle(""); setContent(""); setAuthorName(""); setSourceName("Eram News");
       setCategory(""); setMainImage(null); setMainImagePreview(null);
       setAdditionalImages([]); setAdditionalPreviews([]);
@@ -164,6 +174,14 @@ const ArticleEditor = () => {
           <input value={title} onChange={(e) => setTitle(e.target.value)}
             placeholder="أدخل عنوان المقال"
             className="w-full px-3 py-2 rounded-lg bg-input text-foreground border border-border text-sm" />
+        </div>
+
+        <div>
+          <label htmlFor="article-video-url" className="text-foreground text-sm mb-1.5 block">رابط الفيديو (اختياري)</label>
+          <input id="article-video-url" type="url" dir="ltr" value={videoUrl} onChange={e => setVideoUrl(e.target.value)} placeholder="https://…" className="w-full px-3 py-2 rounded-lg bg-input text-foreground border border-border text-sm" />
+          <p className="text-xs text-muted-foreground mt-2">YouTube وFacebook Reels العامة وX أو MP4 / WebM / HLS. صورة YouTube تُستخرج تلقائيًا؛ للمنصات الأخرى استخدم صورة المقال إذا تعذر توفير صورة عامة.</p>
+          {videoUrl.trim() && !videoSource && <p role="alert" className="text-xs text-destructive mt-2">رابط غير مدعوم؛ أدخل رابط الفيديو الكامل عبر HTTPS.</p>}
+          {videoSource && <ArticleVideoPlayer url={videoUrl} poster={mainImagePreview} />}
         </div>
 
         {/* Content */}

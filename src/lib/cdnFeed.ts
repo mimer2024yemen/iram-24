@@ -68,7 +68,8 @@ export async function fetchFromCdn(
     const json = await fetchJson(path);
     const rows = (json?.articles as CdnRow[]) || [];
     if (Array.isArray(rows) && rows.length > 0) {
-      return rows.slice(0, limit).map(normalizeCdnRow);
+      const normalized = rows.map(normalizeCdnRow);
+      return normalized.filter(a => !category || category === "الرئيسية" || category === "Home" || a.category === category).slice(0, limit);
     }
   }
   return null;

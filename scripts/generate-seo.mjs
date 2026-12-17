@@ -43,23 +43,24 @@ export const articleUrl = (a) => `${SITE}/article/${encodeURIComponent(a.id)}`;
 export const shareUrl = (a) => `${SITE}/share/${encodeURIComponent(a.id)}`;
 
 // ---------- inputs ----------
-async function fromDatabase(limit = 2000) {
-  if (!SUPABASE_URL || !PUBLIC_KEY) return [];
+async function fromDatabase() {
+  // Only current Firestore articles, never import old database/archive records.
+  const { getDb } = await import("./fetch-news/firestoreSync.mjs");
+  const db = await getDb();
+  if (!db) throw new Error("Firestore credentials missing; refusing to deploy incorrect admin previews");
   const out = [];
-  const page = 1000;
-  for (let from = 0; from < limit; from += page) {
-    const url = `${SUPABASE_URL}/rest/v1/articles?select=id,title,description,url,image_url,category,language,published_at,created_at&order=published_at.desc.nullslast&limit=${page}&offset=${from}`;
-    try {
-      const res = await fetch(url, { headers: { apikey: PUBLIC_KEY, Authorization: `Bearer ${PUBLIC_KEY}` }, signal: AbortSignal.timeout(20000) });
-      if (!res.ok) { console.warn(`[seo] database: HTTP ${res.status}`); break; }
-      const rows = await res.json();
-      out.push(...rows);
-      if (rows.length < page) break;
-    } catch (e) {
-      console.warn(`[seo] database unavailable: ${e.message}`);
-      break;
+  let cursor;
+  do {
+    let q = db.collection("articles").orderBy("__name__").limit(500);
+    if (cursor) q = q.startAfter(cursor);
+    const snap = await q.get();
+    for (const d of snap.docs) {
+      const a = { id: d.id, ...d.data() };
+      if (!a.status || ["published", "publish"].includes(String(a.status).toLowerCase())) out.push(a);
     }
-  }
+    if (snap.size < 500) break;
+    cursor = snap.docs[snap.docs.length - 1];
+  } while (true);
   return out;
 }
 
@@ -168,8 +169,8 @@ ${items.join("\n")}
 
 export function buildSharePage(a) {
   const title = xmlEscape(`${a.title} | ${SITE_NAME}`);
-  const desc = xmlEscape((a.description || `اقرأ الخبر على ${SITE_NAME}`).slice(0, 300));
-  const image = xmlEscape(a.image_url && /^https?:/.test(a.image_url) ? a.image_url : LOGO);
+  const desc = xmlEscape(String(a.description || (typeof a.content === "string" ? a.content : "") || `اقرأ الخبر على ${SITE_NAME}`).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 200));
+  const image = xmlEscape(a.image_url && /^https?:/.test(a.image_url) ? a.image_url : a.is_manual ? "" : LOGO);
   const target = xmlEscape(articleUrl(a));
   const lang = (a.language || "AR").toLowerCase() === "en" ? "en" : "ar";
   return `<!doctype html>
@@ -183,23 +184,44 @@ export function buildSharePage(a) {
 <meta property="og:site_name" content="${SITE_NAME}" />
 <meta property="og:title" content="${xmlEscape(a.title)}" />
 <meta property="og:description" content="${desc}" />
-<meta property="og:image" content="${image}" />
+${image ? `<meta property="og:image" content="${image}" /><meta property="og:image:alt" content="${xmlEscape(a.title)}" />` : ""}
 <meta property="og:url" content="${target}" />
-<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:card" content="${image ? "summary_large_image" : "summary"}" />
 <meta name="twitter:title" content="${xmlEscape(a.title)}" />
 <meta name="twitter:description" content="${desc}" />
-<meta name="twitter:image" content="${image}" />
-<meta http-equiv="refresh" content="0;url=${target}" />
+${image ? `<meta name="twitter:image" content="${image}" />` : ""}
+
 </head>
-<body><a href="${target}">${xmlEscape(a.title)}</a><script>location.replace(${JSON.stringify(articleUrl(a))});</script></body>
+<body><a href="${target}">${xmlEscape(a.title)}</a><script>location.replace(${JSON.stringify(articleUrl(a)).replace(/</g, "\\u003c")});</script></body>
 </html>
 `;
 }
 
+export function buildArticleDocument(appHtml, article) {
+  const head = buildSharePage(article).match(/<head>([\s\S]*?)<\/head>/)[1];
+  const oldHead = appHtml.match(/<head>([\s\S]*?)<\/head>/)[1];
+  const assets = oldHead.match(/<(?:script|link)\b[^>]*(?:src=|rel="(?:stylesheet|modulepreload)")[^>]*>(?:<\/script>)?/g) || [];
+  return appHtml.replace(/<head>[\s\S]*?<\/head>/, () => `<head>${head}<meta name="viewport" content="width=device-width,initial-scale=1" />${assets.join("\n")}</head>`);
+}
+
+export async function materializeShareImage(article, outDir) {
+  // Browser-uploaded images live as data URLs in Firestore; social bots need HTTPS files.
+  const match = String(article.image_url || "").match(/^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=\s]+)$/);
+  if (!match) return article;
+  if (!/^[a-zA-Z0-9_-]+$/.test(article.id)) throw new Error("Invalid media id");
+  const bytes = Buffer.from(match[2], "base64");
+  if (!bytes.length || bytes.length > 900000) throw new Error("Invalid or oversized share photo");
+  const name = `${article.id}.${match[1] === "jpeg" ? "jpg" : match[1]}`;
+  await mkdir(join(outDir, "share-media"), { recursive: true });
+  await writeFile(join(outDir, "share-media", name), bytes);
+  return { ...article, image_url: `${SITE}/share-media/${name}` };
+}
+
 async function main() {
   const outDir = process.argv[2] || "dist";
-  const [db, gh] = await Promise.all([fromDatabase(), fromGithubData()]);
-  const articles = mergeArticles(db, gh);
+  const db = await fromDatabase();
+  // Firestore alone is authoritative; cached JSON must never revive deleted drafts.
+  const articles = mergeArticles(db);
   if (articles.length === 0) {
     console.warn("[seo] no articles available — keeping existing files");
     return;
@@ -209,13 +231,21 @@ async function main() {
   await writeFile(join(outDir, "sitemap.xml"), buildSitemap(articles, now));
   await writeFile(join(outDir, "sitemap-news.xml"), buildNewsSitemap(articles, now));
   await writeFile(join(outDir, "rss.xml"), buildRss(articles, now));
-  const shareCount = Number(process.env.SHARE_PAGES || 3000);
-  for (const a of articles.slice(0, shareCount)) {
+  const appHtml = await readFile(join(outDir, "index.html"), "utf8");
+  for (const a of articles) {
+    if (!/^[a-zA-Z0-9_-]+$/.test(a.id)) throw new Error("Invalid article id for static page");
+    const prepared = await materializeShareImage(a, outDir);
+    const html = buildSharePage(prepared);
     const dir = join(outDir, "share", a.id);
     await mkdir(dir, { recursive: true });
-    await writeFile(join(dir, "index.html"), buildSharePage(a));
+    await writeFile(join(dir, "index.html"), html);
+    // Direct article URLs also expose real metadata without JavaScript; keep the SPA body/scripts.
+    const articleDir = join(outDir, "article", a.id);
+    await mkdir(articleDir, { recursive: true });
+    await writeFile(join(articleDir, "index.html"), buildArticleDocument(appHtml, prepared));
   }
-  console.log(`[seo] database ${db.length}, github ${gh.length}, merged ${articles.length}; news ${recentForNews(articles, now).length}; rss ${Math.min(RSS_LIMIT, articles.length)}; share pages ${Math.min(shareCount, articles.length)}`);
+  console.log(`[seo] Firestore ${db.length}; published ${articles.length}; previews ${articles.length}`);
+
 }
 
 if (!process.env.SEO_NO_MAIN) {

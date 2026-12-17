@@ -1,7 +1,8 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "@/lib/dataClient";
 import { getBlockedWords, removeBlockedWords } from "@/lib/blockedWords";
 import { fetchFromCdn } from "@/lib/cdnFeed";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { edgeUrl } from "@/config/backend";
 
 export interface Article {
@@ -20,6 +21,10 @@ export interface Article {
   author_name: string | null;
   author_image_url: string | null;
   is_manual: boolean;
+  updated_at?: string | null;
+  status?: string | null;
+  video_url?: string | null;
+  video_thumbnail?: string | null;
 }
 
 const MEM_CACHE = new Map<string, { data: Article[]; ts: number }>();
@@ -27,7 +32,7 @@ const CACHE_TTL = 60_000;
 const STALE_TTL = 24 * 60 * 60 * 1000;
 
 const COLS =
-  "id,title,description,url,image_url,category,language,published_at,views,source_id,created_at,author_name,author_image_url,is_manual";
+  "id,title,description,url,image_url,category,language,published_at,views,source_id,created_at,author_name,author_image_url,is_manual,updated_at,status,video_url,video_thumbnail";
 
 const LRU_KEY = "eram_cache_index";
 const LRU_MAX = 50;
@@ -126,17 +131,17 @@ async function fetchEdgeDirect(language: string, category: string | undefined, l
 }
 
 async function fetchDirect(language: string, category: string | undefined, limit: number): Promise<Article[] | null> {
-  let q = supabase
-    .from("articles")
-    .select(COLS)
-    .eq("language", language)
-    .order("published_at", { ascending: false })
-    .limit(limit);
-  if (category && category !== "الرئيسية" && category !== "Home") q = q.eq("category", category);
-  const timer = new Promise<null>((r) => setTimeout(() => r(null), 3500));
-  const result = await Promise.race([q, timer]);
-  if (!result || (result as any).error) return null;
-  return ((result as any).data as Article[]) || [];
+  const read = (field: string) => {
+    let q = supabase.from("articles").select(COLS).eq("language", language).order(field, { ascending: false }).limit(limit);
+    if (category && category !== "الرئيسية" && category !== "Home") q = q.eq("category", category);
+    return q;
+  };
+  const result = await Promise.race([
+    Promise.all([read("published_at"), read("updated_at")]),
+    new Promise<null>(resolve => setTimeout(() => resolve(null), 3500)),
+  ]);
+  if (!result || result[0].error) return null;
+  return mergeManual(result[0].data || [], result[1].error ? [] : result[1].data || [], limit);
 }
 
 /** Admin-published articles live only in the database; fetch them separately so
@@ -158,18 +163,27 @@ export async function fetchManualArticles(language: string, category: string | u
   } catch { return []; }
 }
 
+export function isPublishedArticle(a: Article): boolean {
+  return !a.status || ["published", "publish"].includes(a.status.toLowerCase());
+}
+export function articleTimestamp(a: Article): number {
+  return Math.max(...[a.published_at, a.updated_at, a.created_at].map(d => d ? new Date(d).getTime() || 0 : 0));
+}
+export function compareArticleRecency(a: Article, b: Article): number {
+  return articleTimestamp(b) - articleTimestamp(a) || a.id.localeCompare(b.id);
+}
+
 /** Merge manual articles into a feed: dedupe by id, newest first. */
 export function mergeManual(feed: Article[], manual: Article[], limit: number): Article[] {
-  if (manual.length === 0) return feed.slice(0, limit);
   const seen = new Set<string>();
   const all = [...manual, ...feed].filter((a) => (a?.id && !seen.has(a.id) ? (seen.add(a.id), true) : false));
-  const t = (a: Article) => new Date(a.published_at || a.created_at || 0).getTime() || 0;
-  return all.sort((a, b) => t(b) - t(a)).slice(0, limit);
+  return all.filter(isPublishedArticle).sort(compareArticleRecency).slice(0, limit);
 }
 
 /** Clear every cached feed so a just-published article appears immediately. */
 export function invalidateArticleCache() {
   MEM_CACHE.clear();
+  window.dispatchEvent(new Event("eram:articles-changed"));
   try {
     for (const key of readLRU()) localStorage.removeItem("eram_cache_" + key);
     localStorage.removeItem(LRU_KEY);
@@ -190,74 +204,42 @@ function findRelatedCache(language: string, category: string | undefined, limit:
 
 export function useArticles(language: "AR" | "EN", category?: string, limit = 30) {
   const cacheKey = `${language}|${category || ""}|${limit}`;
+  const client = useQueryClient();
+  const queryKey = ["articles", language, category || "", limit];
   const initial = MEM_CACHE.get(cacheKey) || findRelatedCache(language, category, limit) || readPersisted(cacheKey);
-
-
-
-  const [articles, setArticles] = useState<Article[]>(initial?.data || []);
-  const [loading, setLoading] = useState(!initial);
-  const debounceRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-
-    const fetchArticles = async (showLoading: boolean) => {
-      if (showLoading && articles.length === 0) setLoading(true);
-
-      // Priority: (1) GitHub Action CDN JSON — fastest, free, unlimited
-      //           (2) Supabase edge home-feed (DB + RSS)
-      //           (3) direct Supabase query
-      const manualPromise = fetchManualArticles(language, category, Math.min(limit, 20));
-      for (let attempt = 0; attempt < 2; attempt++) {
-        let data = await fetchFromCdn(language, category, limit);
-        if (!data || data.length === 0) data = await fetchEdgeDirect(language, category, limit);
-        if ((!data || data.length === 0) && attempt === 0) data = await fetchDirect(language, category, limit);
-        if (!alive) return;
-        const manual = await manualPromise;
-        if (!alive) return;
-        if (manual.length > 0) data = mergeManual(data || [], manual, limit);
-        if (data && data.length > 0) {
-          // Apply blocked-words cleanup to title/description
-          const blocked = await getBlockedWords();
-          if (blocked.length > 0) {
-            data = data.map((a) => ({
-              ...a,
-              title: removeBlockedWords(a.title || "", blocked),
-              description: a.description ? removeBlockedWords(a.description, blocked) : a.description,
-            }));
-          }
-          MEM_CACHE.set(cacheKey, { data, ts: Date.now() });
-          writePersisted(cacheKey, data);
-          setArticles(data);
-          setLoading(false);
-          return;
-        }
-        await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+  const result = useQuery({
+    queryKey,
+    initialData: initial?.data,
+    initialDataUpdatedAt: initial?.ts,
+    staleTime: CACHE_TTL,
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
+    queryFn: async () => {
+      // Firestore is authoritative. CDN is a fast derived fallback, never a manual pin list.
+      const direct = await fetchDirect(language, category, limit);
+      let data: Article[];
+      if (direct !== null) {
+        data = mergeManual(direct, [], limit);
+      } else {
+        const manual = await fetchManualArticles(language, category, limit);
+        const cdn = await fetchFromCdn(language, category, limit);
+        const fallback = cdn?.length ? cdn : await fetchEdgeDirect(language, category, limit);
+        if (!fallback?.length && !manual.length) throw new Error("تعذر تحديث الأخبار؛ نحتفظ بآخر نسخة متاحة.");
+        data = mergeManual(fallback || [], manual, limit);
       }
-      if (alive) setLoading(false);
-    };
-
-    const fresh = initial && Date.now() - initial.ts < CACHE_TTL;
-    if (fresh) setLoading(false);
-    else fetchArticles(true);
-
-    const channel = supabase
-      .channel(`articles-rt-${cacheKey}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "articles" }, () => {
-        if (debounceRef.current) window.clearTimeout(debounceRef.current);
-        debounceRef.current = window.setTimeout(() => fetchArticles(false), 2000);
-      })
-      .subscribe();
-
-    return () => {
-      alive = false;
-      if (debounceRef.current) window.clearTimeout(debounceRef.current);
-      supabase.removeChannel(channel);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [language, category, limit]);
-
-  return { articles, loading };
+      const blocked = await getBlockedWords();
+      if (blocked.length) data = data.map(a => ({ ...a, title: removeBlockedWords(a.title || "", blocked), description: a.description ? removeBlockedWords(a.description, blocked) : a.description }));
+      MEM_CACHE.set(cacheKey, { data, ts: Date.now() });
+      writePersisted(cacheKey, data);
+      return data;
+    },
+  });
+  useEffect(() => {
+    const invalidate = () => client.invalidateQueries({ queryKey: ["articles"] });
+    window.addEventListener("eram:articles-changed", invalidate);
+    return () => window.removeEventListener("eram:articles-changed", invalidate);
+  }, [client]);
+  return { articles: result.data || [], loading: result.isLoading, error: result.error };
 }
 
 export function useFetchSettings() {

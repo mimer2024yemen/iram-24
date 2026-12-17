@@ -121,7 +121,7 @@ class Builder implements PromiseLike<Result> {
     if (LARGE.has(this.table)) {
       const sel = this.filters.filter((f) => f.op === "eq" && SELECTIVE.has(f.col));
       if (sel.length) {
-        for (const f of sel) cons.push(where(f.col, "==", f.val));
+        cons.push(where(sel[0].col, "==", sel[0].val));
         cons.push(fsLimit(2000));
       } else {
         const o = this.orders[0];
@@ -192,7 +192,8 @@ class Builder implements PromiseLike<Result> {
   private async modify(): Promise<Result> {
     const rows = this.shape(await this.fetchRows(true));
     const batch = writeBatch(firestore);
-    const vals = this.mode === "update" ? clean({ ...this.payload, updated_at: nowIso() }) : null;
+    const editorialChange = this.payload && Object.keys(this.payload).some(k => k !== "views");
+    const vals = this.mode === "update" ? clean({ ...this.payload, ...(editorialChange ? { updated_at: nowIso() } : {}) }) : null;
     for (const r of rows) {
       const ref = doc(firestore, this.table, r.__doc);
       if (vals) batch.update(ref, vals); else batch.delete(ref);

@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { supabase } from "@/lib/dataClient";
-import { Article, getCachedArticleById, getCachedRelatedArticles } from "@/hooks/useArticles";
+import { Article, getCachedArticleById, getCachedRelatedArticles, isPublishedArticle } from "@/hooks/useArticles";
 import { timeAgo, decodeHtmlEntities } from "@/lib/newsUtils";
 import { ArrowRight, ArrowLeft, Heart, Copy, Check, ExternalLink, Eye, Clock, Share2 } from "lucide-react";
 import { toggleFavorite, getFavorites } from "@/lib/newsUtils";
@@ -11,6 +11,8 @@ import { proxyImageUrl } from "@/lib/imageProxy";
 import { toast } from "sonner";
 import { fetchCdnArticleContent } from "@/lib/cdnFeed";
 import { articleShareUrl, EDGE_FUNCTIONS_ENABLED } from "@/config/backend";
+
+import ArticleVideoPlayer from "@/components/ArticleVideoPlayer";
 
 interface SourceInfo {
   name: string;
@@ -137,6 +139,7 @@ const ArticlePage = () => {
     if (!id) return;
     const fetchArticle = async () => {
       setLoading(true);
+      setArticle(null);
       setRelatedArticles([]);
       setSourceInfo(null);
       setImgError(false);
@@ -145,11 +148,12 @@ const ArticlePage = () => {
       // Free GitHub copy: full article text for "rss-" articles (also opens shared links directly).
       const bodyPromise = isRss ? fetchCdnArticleContent(id) : Promise.resolve(null);
       const timer = new Promise<{ data: null }>((resolve) => setTimeout(() => resolve({ data: null }), 3500));
-      const result = isRss ? { data: null } : await Promise.race([
+      const result = await Promise.race([
         supabase.from("articles").select("*").eq("id", id).maybeSingle(),
         timer,
       ]);
-      let data: any = result.data || getCachedArticleById(id);
+      let data: any = result.data || ((result as any).error ? getCachedArticleById(id) : isRss ? getCachedArticleById(id) : null);
+      if (data && !isPublishedArticle(data)) { setArticle(null); setLoading(false); return; }
       if (isRss) {
         const body = await bodyPromise;
         if (body) {
@@ -410,9 +414,7 @@ const ArticlePage = () => {
 
         {/* Video */}
         {videoUrl && (
-          <div className="overflow-hidden rounded-xl bg-[hsl(var(--navy-mid))] shadow-luxe mb-8">
-            <video src={videoUrl} controls className="w-full max-h-[480px]" preload="metadata" />
-          </div>
+          <ArticleVideoPlayer url={videoUrl} poster={article.video_thumbnail || article.image_url} title={title} />
         )}
 
         {/* Body */}

@@ -19,7 +19,7 @@ const CinematicHero = ({ articles, language, onBeforeNavigate }: Props) => {
   const isRTL = language === "AR";
   if (!articles.length) return null;
 
-  const lead = articles.find(hasImg) || articles[0];
+  const lead = articles[0];
   const rest = articles.filter((a) => a.id !== lead.id).slice(0, 4);
 
   const go = (id: string) => {
@@ -33,7 +33,7 @@ const CinematicHero = ({ articles, language, onBeforeNavigate }: Props) => {
         {/* Lead — full cinematic */}
         <article
           onClick={() => go(lead.id)}
-          className="col-span-12 lg:col-span-8 relative cursor-pointer group overflow-hidden bg-[hsl(var(--navy-deep))]"
+          className={`${rest.length ? "col-span-12 lg:col-span-8" : "col-span-12"} relative cursor-pointer group overflow-hidden bg-[hsl(var(--navy-deep))]`}
         >
           {hasImg(lead) ? (
             <div className="aspect-[16/10] md:aspect-[16/9] lg:aspect-[16/10] overflow-hidden relative">
@@ -79,7 +79,7 @@ const CinematicHero = ({ articles, language, onBeforeNavigate }: Props) => {
         </article>
 
         {/* Side stack */}
-        <div className="col-span-12 lg:col-span-4 grid grid-cols-2 lg:grid-cols-1 gap-px bg-foreground/5">
+        {rest.length > 0 && <div className="col-span-12 lg:col-span-4 grid grid-cols-2 lg:grid-cols-1 gap-px bg-foreground/5">
           {rest.map((a, i) => (
             <article
               key={a.id}
@@ -114,7 +114,7 @@ const CinematicHero = ({ articles, language, onBeforeNavigate }: Props) => {
               </div>
             </article>
           ))}
-        </div>
+        </div>}
       </div>
     </section>
   );

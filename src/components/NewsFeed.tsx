@@ -1,10 +1,9 @@
 import { useState, useEffect, useMemo } from "react";
-import { useArticles } from "@/hooks/useArticles";
+import { useArticles, compareArticleRecency } from "@/hooks/useArticles";
 import { AR_CATEGORIES, EN_CATEGORIES, decodeHtmlEntities } from "@/lib/newsUtils";
 import BreakingNewsBar from "@/components/BreakingNewsBar";
 import WhatsAppButton from "@/components/WhatsAppButton";
 import SearchOverlay from "@/components/SearchOverlay";
-import ManualArticlesSection from "@/components/ManualArticlesSection";
 import PremiumHeader from "@/components/home/PremiumHeader";
 import PremiumSidebar from "@/components/home/PremiumSidebar";
 import CategoryRail from "@/components/home/CategoryRail";
@@ -151,7 +150,7 @@ const NewsFeed = () => {
     const worldKey = isRTL ? "سياسة" : "Politics";
     const healthKey = isRTL ? "صحة" : "Health";
 
-    const mostRead = [...source].sort((a, b) => (b.views || 0) - (a.views || 0)).slice(0, 6);
+    const mostRead = [...source].sort((a, b) => (b.views || 0) - (a.views || 0) || compareArticleRecency(a, b)).slice(0, 6);
     const trending = source.slice(5, 11);
     const editorPicks = source.filter(a => a.image_url).slice(11, 15);
     const recent = source.slice(15, 39);
@@ -187,8 +186,8 @@ const NewsFeed = () => {
         )}
 
         {/* Two-column: World feature + Most Read */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-12">
-          <div className="lg:col-span-2">
+        <div className={`grid grid-cols-1 ${buckets[worldKey]?.length ? "lg:grid-cols-3" : ""} gap-8 mb-12`}>
+          {buckets[worldKey]?.length > 0 && <div className="lg:col-span-2 min-w-0">
             <EditorialSection
               title={isRTL ? "الشأن السياسي" : "Politics"}
               subtitle={isRTL ? "تغطية شاملة" : "Coverage"}
@@ -198,8 +197,8 @@ const NewsFeed = () => {
               onMore={() => onCat(worldKey)}
               onBeforeNavigate={saveScroll}
             />
-          </div>
-          <div>
+          </div>}
+          <div className="min-w-0">
             <div className="flex items-center justify-between mb-5 pb-3 border-b-2 border-[hsl(var(--gold))]/40">
               <div className="flex items-center gap-2">
                 <TrendingUp size={16} className="text-[hsl(var(--gold))]" />
@@ -273,7 +272,7 @@ const NewsFeed = () => {
           onBeforeNavigate={saveScroll}
         />
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+        <div className={`grid grid-cols-1 ${buckets[techKey]?.length && buckets[healthKey]?.length ? "md:grid-cols-2" : ""} gap-8`}>
           <EditorialSection
             title={isRTL ? "تكنولوجيا" : "Tech"}
             subtitle={isRTL ? "ابتكار" : "Innovation"}
@@ -352,7 +351,7 @@ const NewsFeed = () => {
       />
 
 
-      <main className="max-w-screen-xl mx-auto px-4 md:px-6" style={{ minHeight: "60vh" }}>
+      <main className="max-w-[1600px] mx-auto px-4 md:px-6 xl:px-8" style={{ minHeight: "60vh" }}>
         {loading && articles.length === 0 ? (
           <PremiumSkeleton />
         ) : pageArticles.length === 0 ? (
@@ -391,7 +390,6 @@ const NewsFeed = () => {
         {!loading && pageArticles.length > 0 && (hasMore || page > 1) && renderPagination()}
       </main>
 
-      <ManualArticlesSection language={language} />
       <SiteFooter language={language} categories={categories} onCategorySelect={onCat} />
       <WhatsAppButton />
     </div>

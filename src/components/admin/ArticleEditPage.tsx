@@ -2,6 +2,9 @@ import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/lib/dataClient";
 import { invokeEdge } from "@/config/backend";
 import { toast } from "sonner";
+import ArticleVideoPlayer from "@/components/ArticleVideoPlayer";
+import { parseVideoUrl } from "@/lib/articleVideo";
+import { invalidateArticleCache } from "@/hooks/useArticles";
 import { compressImage } from "@/lib/imageCompression";
 import {
   Sparkles, Loader2, Upload, X, Wand2, RefreshCw, PenLine,
@@ -124,6 +127,7 @@ const ArticleEditPage = ({ articleId, onBack }: ArticleEditPageProps) => {
         finalImageUrl = urlData.publicUrl;
       }
 
+      if (videoUrl.trim() && !newVideo && !videoUrl.startsWith("data:video/") && !parseVideoUrl(videoUrl)) throw new Error("رابط الفيديو غير مدعوم");
       let finalVideoUrl = videoUrl;
       if (newVideo) {
         setUploadingVideo(true);
@@ -152,6 +156,7 @@ const ArticleEditPage = ({ articleId, onBack }: ArticleEditPageProps) => {
       } as any).eq("id", articleId);
 
       if (error) throw error;
+      invalidateArticleCache();
       toast.success("تم الحفظ والنشر");
     } catch (e: any) { toast.error(e.message || "خطأ في الحفظ"); }
     setSaving(false);
@@ -277,12 +282,14 @@ const ArticleEditPage = ({ articleId, onBack }: ArticleEditPageProps) => {
           <label className="text-foreground text-sm mb-1 block flex items-center gap-1.5">
             <Video size={14} className="text-primary" /> فيديو (اختياري)
           </label>
+          <label htmlFor="edit-video-url" className="text-sm block mb-1">رابط الفيديو (اختياري)</label>
+          <input id="edit-video-url" type="url" dir="ltr" value={videoUrl} onChange={e => { setVideoUrl(e.target.value); setNewVideo(null); }} placeholder="https://…" className="w-full px-3 py-2 rounded-lg bg-input border border-border mb-3" />
           <input ref={videoRef} type="file" accept="video/mp4,video/webm,video/quicktime,video/x-msvideo,video/*" className="hidden"
             onChange={(e) => e.target.files?.[0] && handleVideoSelect(e.target.files[0])} />
           {videoUrl || newVideo ? (
             <div className="space-y-2">
               {videoUrl && !newVideo && (
-                <video src={videoUrl} controls className="w-full rounded-lg max-h-48 bg-card" />
+                <ArticleVideoPlayer url={videoUrl} poster={imageUrl} />
               )}
               {newVideo && (
                 <p className="text-xs text-muted-foreground bg-card rounded-lg p-2 border border-border">

@@ -82,7 +82,7 @@ const EditorialSection = ({
     return (
       <section dir={isRTL ? "rtl" : "ltr"} className="py-8 border-b border-foreground/15">
         {Header}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className={`grid grid-cols-1 ${rest.length ? "md:grid-cols-2" : ""} gap-6`}>
           <article onClick={() => go(lead.id)} className="cursor-pointer group">
             {hasImg(lead) && (
               <div className="aspect-[4/3] overflow-hidden bg-foreground/5 mb-3">
